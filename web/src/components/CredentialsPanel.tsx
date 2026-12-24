@@ -6,6 +6,9 @@ import { loadServerName, saveServerName } from "../prefs"
 import { Combobox } from "./Combobox"
 
 const isImeEnter = (e: KeyboardEvent) => e.isComposing || e.keyCode === 229
+// 利用不可のときの再確認の間隔と回数。間隔は、サーバが利用不可の結果を保持する時間（5秒）より長くする
+export const CAPABILITY_RETRY_MS = 6_000
+export const CAPABILITY_RETRY_MAX = 5
 const INVALID_MESSAGE = "XREAの認証情報を確認できませんでした"
 
 export function CredentialsPanel({
@@ -24,7 +27,7 @@ export function CredentialsPanel({
   const [key, setKey] = useState("")
   const [token, setToken] = useState("")
   const [proton, setProton] = useState(false)
-  const [capability, setCapability] = useState<ProtonCapability>("disabled")
+  const [capability, setCapability] = useState<ProtonCapability | "checking">("checking")
   const [servers, setServers] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(initialError ?? null)
@@ -39,12 +42,25 @@ export function CredentialsPanel({
       .catch(() => undefined)
   }, [])
 
-  // 連携の利用可否は表示時に1回取得する。失敗したときは連携なし（disabled）として扱う
+  // 連携の利用可否は表示時に取得する。失敗したときは連携なし（disabled）として扱う
+  // 読み取りサービスの起動が遅れただけのことがあるため、利用不可のときは間隔をあけて再確認する
   useEffect(() => {
-    credentialsApi
-      .capabilities()
-      .then(r => setCapability(r.proton))
-      .catch(() => undefined)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let stopped = false
+    const check = async (retriesLeft: number): Promise<void> => {
+      const value = await credentialsApi.capabilities().then(
+        r => r.proton,
+        () => "disabled" as const,
+      )
+      if (stopped) return
+      setCapability(value)
+      if (value === "unavailable" && retriesLeft > 0) timer = setTimeout(() => void check(retriesLeft - 1), CAPABILITY_RETRY_MS)
+    }
+    void check(CAPABILITY_RETRY_MAX)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
   }, [])
 
   async function submit(): Promise<void> {
@@ -130,6 +146,8 @@ export function CredentialsPanel({
           <button type="button" class="ghost cred-proton" id="cred-proton" onClick={() => setProton(true)}>
             Proton Pass連携を使う
           </button>
+        ) : capability === "checking" ? (
+          <p class="cred-hint">Proton Pass連携を確認しています…</p>
         ) : capability === "unavailable" ? (
           <p class="cred-hint">Proton Pass連携は現在利用できません</p>
         ) : null}

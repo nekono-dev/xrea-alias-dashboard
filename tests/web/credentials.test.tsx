@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/preact"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { App } from "../../web/src/App"
+import { CAPABILITY_RETRY_MAX, CAPABILITY_RETRY_MS, CredentialsPanel } from "../../web/src/components/CredentialsPanel"
 import { canRegister } from "../../web/src/credentials"
 import { createStore } from "../../web/src/store"
 import { fakeServer } from "./helpers"
@@ -280,7 +281,7 @@ describe("連携", () => {
     return { r, server, store }
   }
 
-  test("web-credentials/AC-16: 表示時に利用可否を1回だけ取得し、利用可能のときだけ連携ボタンが出て、取得に失敗したときは連携ボタンも一文も出ない", async () => {
+  test("web-credentials/AC-16: 利用可能なら利用可否の取得は1回だけで、利用可能のときだけ連携ボタンが出て、取得に失敗したときは連携ボタンも一文も出ない", async () => {
     const ok = await mountWith(cap("available"))
     await waitFor(() => expect(ok.r.container.querySelector("#cred-proton")).not.toBeNull())
     expect(ok.server.requests.filter(q => q.url === "/api/capabilities")).toHaveLength(1)
@@ -289,8 +290,8 @@ describe("連携", () => {
     const ng = await mountWith(s => {
       s.overrides["GET /api/capabilities"] = () => ({ status: 500, body: { error: { code: "internal_error", message: "x" } } })
     })
+    await waitFor(() => expect(hint(ng.r.container)).toBeNull())
     expect(ng.r.container.querySelector("#cred-proton")).toBeNull()
-    expect(hint(ng.r.container)).toBeNull()
   })
 
   test("web-credentials/AC-17: 利用不可のとき連携ボタンがなく一文が出て、未設定のとき連携ボタンも一文も出ない", async () => {
@@ -299,8 +300,34 @@ describe("連携", () => {
     expect(off.r.container.querySelector("#cred-proton")).toBeNull()
     cleanup()
     const none = await mountWith(cap("disabled"))
+    await waitFor(() => expect(hint(none.r.container)).toBeNull())
     expect(none.r.container.querySelector("#cred-proton")).toBeNull()
-    expect(hint(none.r.container)).toBeNull()
+  })
+
+  test("利用不可のあとに読み取りサービスが起動すると、開き直さなくても連携ボタンが出る。再確認の回数には上限がある", async () => {
+    vi.useFakeTimers()
+    try {
+      const server = fakeServer()
+      cap("unavailable")(server)
+      const count = () => server.requests.filter(q => q.url === "/api/capabilities").length
+      const r = render(<CredentialsPanel onRegistered={() => undefined} />)
+      expect(hint(r.container)).toBe("Proton Pass連携を確認しています…")
+      await vi.advanceTimersByTimeAsync(100)
+      expect(hint(r.container)).toBe("Proton Pass連携は現在利用できません")
+      cap("available")(server)
+      await vi.advanceTimersByTimeAsync(CAPABILITY_RETRY_MS + 100)
+      expect(r.container.querySelector("#cred-proton")).not.toBeNull()
+      expect(count()).toBe(2)
+      cleanup()
+
+      server.requests.length = 0
+      cap("unavailable")(server)
+      render(<CredentialsPanel onRegistered={() => undefined} />)
+      await vi.advanceTimersByTimeAsync(CAPABILITY_RETRY_MS * (CAPABILITY_RETRY_MAX + 5))
+      expect(count()).toBe(1 + CAPABILITY_RETRY_MAX)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   test("web-credentials/AC-18: 登録の応答がトークンを保持しなかったことを示すとき、画面が主画面へ進み、一覧と候補の取得の要求が送信されて通知される", async () => {

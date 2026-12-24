@@ -2,7 +2,8 @@
 import { fetchWithTimeout } from "./gatewayClient"
 
 export const READER_TIMEOUT_MS = 2_000
-export const READER_HEALTH_TIMEOUT_MS = 1_000
+// 読み取りサービスは使われない間0台まで止まる。最初の要求は起動の完了まで待たされるため、その時間を見込む
+export const READER_HEALTH_TIMEOUT_MS = 10_000
 
 export type ProtonStatus = {
   state: "loading" | "relogin" | "ready" | "error" | "disabled"
@@ -32,7 +33,7 @@ export class ReaderClient {
     return res
   }
 
-  /** GET /health。共有シークレットなしで1秒で打ち切る。200 のとき true、それ以外と接続失敗は false */
+  /** GET /health。共有シークレットなしで10秒で打ち切る。200 のとき true、それ以外と接続失敗は false */
   async health(): Promise<boolean> {
     try {
       const res = await fetchWithTimeout(this.fetchImpl, `${this.baseUrl}/health`, { method: "GET" }, READER_HEALTH_TIMEOUT_MS)
