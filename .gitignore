@@ -7,3 +7,4 @@ playwright-report/
 .gcloud
 .docker/
 wrangler.jsonc
+.worktree/
