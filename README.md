@@ -38,7 +38,9 @@ XREA のメール転送アドレス（エイリアス）を、ワンボタンで
 | `src/xrea` | XREA API の型付きクライアント（公式ドキュメントから生成した OpenAPI に基づく） |
 | `web` | 画面（Preact。ブラウザ標準の部品は使わず、すべて独自の部品で構成）と、PWA の宣言・アイコン・Service Worker |
 | `api` | 公式ドキュメントの基準・補正定義・生成した OpenAPI |
-| `docs` | 配備の手順書 |
+| `docs` | アーキテクチャと、配備・運用の手順書 |
+
+設計の理由と、コードを変えるときの決まりは [docs/architecture.md](docs/architecture.md) を参照してください。
 
 ## 導入の前に用意するもの
 
