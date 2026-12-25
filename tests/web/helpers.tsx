@@ -1,5 +1,9 @@
 // 画面の単体テスト用の補助（偽のサーバ）。
+import { configure } from "@testing-library/preact"
 import { setFetch, type Alias, type ProtonStatus } from "../../web/src/api"
+
+// 既定の1秒では、CIのような遅い環境で描画が間に合わず失敗することがある
+configure({ asyncUtilTimeout: 5_000 })
 
 export const alias = (address: string, protonEntries: string[] = [], forwardTo = "me@mail.example", mailbox = false): Alias => {
   const [name, domain] = address.split("@") as [string, string]

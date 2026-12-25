@@ -1,0 +1,60 @@
+# main への push（PRのマージ）で、app を Cloudflare Workers へ配備する。手動でも実行できる。
+# 型チェックと単体テストに成功したときだけ配備する。proton-reader（Cloud Run）は対象外。
+# 必要な Secrets は docs/cloud-deploy.md の「自動デプロイ」を参照。
+# 公開リポジトリのログに出さないよう、ドメインとURLも Secrets に置いて伏せ字にする。
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 配備を1件ずつ行う。実行中の配備は中断しない
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # 手動実行で別のブランチが選ばれても配備しない
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build:worker
+      - run: npm run build:web
+
+      - name: Workers へ配備
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APP_DOMAIN: ${{ secrets.APP_DOMAIN }}
+          PROTON_READER_URL: ${{ secrets.PROTON_READER_URL }}
+        run: |
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID APP_DOMAIN; do
+            [ -n "${!name}" ] || { echo "::error::Secrets の $name が未設定です"; exit 1; }
+          done
+          npx --yes wrangler@4.172.1 deploy --config wrangler.template.jsonc \
+            --domain "$APP_DOMAIN" --var "PROTON_READER_URL:$PROTON_READER_URL"
+
+      - name: 疎通確認
+        env:
+          APP_DOMAIN: ${{ secrets.APP_DOMAIN }}
+          PROTON_READER_URL: ${{ secrets.PROTON_READER_URL }}
+        run: |
+          args=(--app "https://$APP_DOMAIN")
+          if [ -n "$PROTON_READER_URL" ]; then args+=(--reader "$PROTON_READER_URL"); fi
+          npx tsx scripts/cloud/check.ts probe "${args[@]}"

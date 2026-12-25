@@ -84,7 +84,7 @@ docker compose -f compose.yaml -f compose.lan.yaml up -d
 
 ## クラウドに載せる
 
-`app`（ゲートウェイは同じ Worker の Durable Object）を Cloudflare Workers の無料枠へ配備します。任意の `proton-reader` だけを任意のコンテナ基盤へ配備します（使わなければ Google Cloud は不要です）。事前準備のあと、`npm run deploy:cloud` で構成例のすべてを一括で配備できます（手動の手順もあります）。撤去は `npm run destroy:cloud` です。詳細は [docs/cloud-deploy.md](docs/cloud-deploy.md) を参照してください。配備後の疎通確認は `npx tsx scripts/cloud/check.ts probe` で行えます。配備後の運用（保持方式、秘密値の更新、失効）は [docs/cloud-operations.md](docs/cloud-operations.md) を参照してください。
+`app`（ゲートウェイは同じ Worker の Durable Object）を Cloudflare Workers の無料枠へ配備します。任意の `proton-reader` だけを任意のコンテナ基盤へ配備します（使わなければ Google Cloud は不要です）。事前準備のあと、`npm run deploy:cloud` で構成例のすべてを一括で配備できます（手動の手順もあります）。撤去は `npm run destroy:cloud` です。`main` へのマージで `app` を自動配備する GitHub Actions も用意しています。詳細は [docs/cloud-deploy.md](docs/cloud-deploy.md) を参照してください。配備後の疎通確認は `npx tsx scripts/cloud/check.ts probe` で行えます。配備後の運用（保持方式、秘密値の更新、失効）は [docs/cloud-operations.md](docs/cloud-operations.md) を参照してください。
 
 ## 環境変数
 

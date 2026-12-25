@@ -2,7 +2,7 @@
 
 アプリ（`app`）を Cloudflare Workers の無料枠へ配備する手順です。XREAゲートウェイは `app` と同じ Worker の Durable Object として動くため、ゲートウェイ用のコンテナは要りません。コンテナ基盤が要るのは、任意の Proton Pass 読み取りサービスを使うときだけです。
 
-この文書では具体例として Google Cloud Run の手順を示します（読み取りサービスを使うときのみ）。配備は手元の端末から手動で実行します。
+この文書では具体例として Google Cloud Run の手順を示します（読み取りサービスを使うときのみ）。初回は手元の端末から配備し、以降の `app` の更新は GitHub Actions で自動化できます（[自動デプロイ](#自動デプロイgithub-actions)）。
 
 ## 構成
 
@@ -321,6 +321,33 @@ gcloud run services describe proton-reader --region "$REGION" \
 ### 入口の保護
 
 Workers の前段の Cloudflare Access の設定は、このリポジトリの対象外です。公開前に、自分だけが入れるポリシーを設定してください。
+
+### 自動デプロイ（GitHub Actions）
+
+`main` に変更が入ると（PR のマージを含む）、`.github/workflows/deploy.yml` が型チェックと単体テストを実行し、成功したら `app` を Workers へ配備して疎通確認まで行います。GitHub の Actions → deploy → Run workflow から手動でも実行できます。
+
+初回の配備（クイックスタートまたは配備手順）を終え、Workers に `COOKIE_SECRET`（と、使うなら `INTERNAL_TOKEN`）を設定してあることが前提です。自動デプロイは、設定済みの秘密を変更しません。
+
+リポジトリの Secrets に次を登録します。
+
+| 名前                    | 必須 | 内容                                                                                   |
+| ----------------------- | ---- | -------------------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | 必須 | Cloudflare の API トークン（下の手順で作る）                                           |
+| `CLOUDFLARE_ACCOUNT_ID` | 必須 | 配備先のアカウントID                                                                   |
+| `APP_DOMAIN`            | 必須 | 配信するドメイン（`app.example.com` の形。`https://` は付けない）                      |
+| `PROTON_READER_URL`     | 任意 | 読み取りサービスのURL。登録しなければ Proton Pass 連携は無効で配備される               |
+
+ドメインとURLは秘匿値ではありませんが、公開リポジトリでは実行ログも公開されるため、伏せ字になる Secrets に置きます。
+
+API トークンは、Cloudflare の管理画面の <https://dash.cloudflare.com/profile/api-tokens> で、テンプレート「Edit Cloudflare Workers」から作ります。対象のアカウントとゾーン（ドメイン）は、使うものだけに絞ります。作った値は、次のコマンドの入力待ちに貼り付けます（画面にも履歴にも残りません）。
+
+```sh
+gh secret set CLOUDFLARE_API_TOKEN
+```
+
+- 配備の定義は `wrangler.template.jsonc` を使います。手元の `wrangler.jsonc` だけを変えても、次の自動デプロイで上書きされます。
+- `proton-reader`（Cloud Run）は対象外です。`src/reader` を変えたときは、手元で `npm run deploy:cloud` を実行してください。
+- Cloudflare Access を有効にすると、最後の疎通確認が転送されて失敗します（配備は済んでいます）。その場合は疎通確認の手順を外してください。
 
 ### 更新と撤去
 

@@ -4,6 +4,7 @@ import path from "node:path"
 import { gzipSync } from "node:zlib"
 import { Miniflare } from "miniflare"
 import ts from "typescript"
+import { parse } from "yaml"
 import { afterAll, beforeAll, describe, expect, test } from "vitest"
 import { createReaderApp } from "../../src/reader/app"
 import { CliError, type CliRunner } from "../../src/reader/cli"
@@ -69,15 +70,22 @@ describe("配備の定義", () => {
     )
   })
 
-  test("cloud-deploy/AC-7: 配備の手順書が手動の実行だけで構成され、リポジトリの定義と手順書に秘匿値の実値が含まれない", () => {
-    expect(
-      fs.existsSync(path.join(__dirname, "../../.github/workflows/deploy.yml")),
-    ).toBe(false)
+  test("cloud-deploy/AC-7: 自動デプロイは main だけを対象にテストの成功後に配備し、リポジトリの定義と手順書に秘匿値の実値が含まれない", () => {
+    const workflow = read(".github/workflows/deploy.yml")
+    const { on, jobs } = parse(workflow)
+    expect(on).toEqual({ push: { branches: ["main"] }, workflow_dispatch: null }) // PR からは秘密を使わせない
+    expect(jobs.deploy.if).toBe("github.ref == 'refs/heads/main'")
+    const runs: string[] = jobs.deploy.steps.map((s: { run?: string }) => s.run ?? "")
+    const deployAt = runs.findIndex(r => r.includes("wrangler@"))
+    expect(deployAt).toBeGreaterThan(runs.indexOf("npm test"))
+    expect(runs.indexOf("npm test")).toBeGreaterThan(-1)
+    expect(runs[deployAt]).toContain("--config wrangler.template.jsonc")
     const doc = read("docs/cloud-deploy.md")
     expect(doc).toContain("npx wrangler secret put COOKIE_SECRET")
     expect(doc).toContain("リポジトリ・チャット・シェルの履歴・ログに残さない")
     const all = [
       doc,
+      workflow,
       read("wrangler.template.jsonc"),
       read(".env.example"),
     ].join("\n")
