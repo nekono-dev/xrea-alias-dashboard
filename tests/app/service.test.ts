@@ -250,11 +250,30 @@ describe("連携の利用可否", () => {
     }
   })
 
-  test("alias-service/AC-25: 読み取りサービスが応答しない状態で、1.5秒以内に利用不可で返る", async () => {
-    const { app } = await makeApp({ health: () => new Promise<Response>(() => undefined) })
-    const start = performance.now()
-    const body = await caps(app)
-    expect(body).toEqual({ proton: "unavailable" })
-    expect(performance.now() - start).toBeLessThan(1_500)
+  test("読み取りサービスの起動に時間がかかっても、10秒以内に応答すれば利用可能になる", async () => {
+    vi.useFakeTimers()
+    try {
+      const { app } = await makeApp({ health: () => new Promise<Response>(res => setTimeout(() => res(new Response("x")), 8_000)) })
+      const body = caps(app)
+      await vi.advanceTimersByTimeAsync(8_000)
+      expect(await body).toEqual({ proton: "available" })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test("alias-service/AC-25: 読み取りサービスが応答しない状態では、10秒で打ち切って利用不可で返る", async () => {
+    vi.useFakeTimers()
+    try {
+      const { app } = await makeApp({ health: () => new Promise<Response>(() => undefined) })
+      const done = vi.fn()
+      const body = caps(app).then(b => (done(), b))
+      await vi.advanceTimersByTimeAsync(9_900)
+      expect(done).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(200)
+      expect(await body).toEqual({ proton: "unavailable" })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
