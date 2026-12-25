@@ -6,6 +6,7 @@ const live = ["XREA_LIVE", "DOCKER_LIVE"].some(k => process.env[k] === "1")
 
 export default defineConfig({
   test: {
+    testTimeout: 15_000, // 画面のテストの待ち時間の上限（5秒）より長くする
     include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
     exclude: live ? ["**/node_modules/**"] : ["tests/**/*.live.test.ts", "**/node_modules/**"],
   },
